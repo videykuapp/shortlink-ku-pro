@@ -100,7 +100,7 @@ function page(code, pageUrl) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\\/+$/, "") || "/";
+    const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (path === "/health") {
       return new Response("VLinkGo interstitial is ready", {
@@ -108,8 +108,8 @@ export default {
       });
     }
 
-    const goMatch = path.match(/^\\/go\\/([a-f0-9]{10})$/i);
-    const pageMatch = path.match(/^\\/([a-f0-9]{10})$/i);
+    const goMatch = path.match(/^\/go\/([a-f0-9]{10})$/i);
+    const pageMatch = path.match(/^\/([a-f0-9]{10})$/i);
     const match = goMatch || pageMatch;
 
     if (!match) {
