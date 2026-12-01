@@ -1,8 +1,6 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const userAgent = request.headers.get("user-agent") || "";
-    const isFacebookCrawler = /(facebook|facebot|meta)/i.test(userAgent);
 
     // Create new shortlinks on this domain only; existing KV entries are never modified.
     if (request.method === "POST" && url.pathname === "/api/shorten") {
@@ -59,12 +57,6 @@ export default {
     if (goMatch) {
       const destination = await env.SHORTLINKS.get(goMatch[1]);
       if (!destination) return new Response("Link tidak ditemukan", { status: 404 });
-      if (isFacebookCrawler) {
-        return new Response(null, {
-          status: 204,
-          headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" }
-        });
-      }
       return Response.redirect(destination, 302);
     }
 
@@ -126,19 +118,20 @@ copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(
     const code = codeMatch[1];
     const destination = await env.SHORTLINKS.get(code);
     if (!destination) return new Response("Link tidak ditemukan", { status: 404 });
-    if (isFacebookCrawler) {
-      return new Response(null, {
-        status: 204,
-        headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" }
-      });
-    }
-
     const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="VLinkGo">
+<meta property="og:title" content="VLinkGo — Continue to destination">
+<meta property="og:description" content="This is an intermediate page for a VLinkGo short link. Continue to open its destination.">
+<meta property="og:url" content="${url.href}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="VLinkGo — Continue to destination">
+<meta name="twitter:description" content="This is an intermediate page for a VLinkGo short link. Continue to open its destination.">
 <title>Your video is ready</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;display:grid;place-items:center;background:#0d111b;color:#f7f8fc;font-family:Arial,sans-serif}
