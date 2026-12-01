@@ -10,13 +10,7 @@
  *   GET /go/<10-character-code> -> 302 to the stored destination
  */
 
-const CODE_RE = /^[a-f0-9]{10}$/i;
 const COUNTDOWN_SECONDS = 3;
-
-function isFacebookCrawler(request) {
-  const ua = request.headers.get("user-agent") || "";
-  return /facebookexternalhit|facebot|facebookcatalog/i.test(ua);
-}
 
 function safeDestination(value) {
   if (!value) return null;
@@ -29,7 +23,7 @@ function safeDestination(value) {
   }
 }
 
-function page(code) {
+function page(code, pageUrl) {
   const goPath = "/go/" + encodeURIComponent(code);
   const html = `<!doctype html>
 <html lang="en">
@@ -38,6 +32,14 @@ function page(code) {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VLinkGo">
+  <meta property="og:title" content="VLinkGo — Continue to destination">
+  <meta property="og:description" content="This is an intermediate page for a VLinkGo short link. Continue to open its destination.">
+  <meta property="og:url" content="${pageUrl}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="VLinkGo — Continue to destination">
+  <meta name="twitter:description" content="This is an intermediate page for a VLinkGo short link. Continue to open its destination.">
   <title>Continue to video</title>
   <style>
     *{box-sizing:border-box}
@@ -98,11 +100,7 @@ function page(code) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "") || "/";
-
-    if (isFacebookCrawler(request)) {
-      return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
-    }
+    const path = url.pathname.replace(/\\/+$/, "") || "/";
 
     if (path === "/health") {
       return new Response("VLinkGo interstitial is ready", {
@@ -110,8 +108,8 @@ export default {
       });
     }
 
-    const goMatch = path.match(/^\/go\/([a-f0-9]{10})$/i);
-    const pageMatch = path.match(/^\/([a-f0-9]{10})$/i);
+    const goMatch = path.match(/^\\/go\\/([a-f0-9]{10})$/i);
+    const pageMatch = path.match(/^\\/([a-f0-9]{10})$/i);
     const match = goMatch || pageMatch;
 
     if (!match) {
@@ -137,6 +135,6 @@ export default {
       return Response.redirect(destination, 302);
     }
 
-    return page(code);
+    return page(code, url.href);
   }
 };
