@@ -72,6 +72,36 @@ function validateUrl(value) {
 }
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json;charset=UTF-8","cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function randomCode(){const bytes=new Uint8Array(7);crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("").slice(0,10);}
+function randomToken(bytes=32){const data=new Uint8Array(bytes);crypto.getRandomValues(data);return Array.from(data,b=>b.toString(16).padStart(2,"0")).join("");}
+
+export class OneTimeGate {
+ constructor(state,env){this.state=state;this.env=env;}
+ async fetch(request){
+  const url=new URL(request.url);if(request.method!=="POST")return json({error:"Method not allowed."},405);
+  let body;try{body=await request.json()}catch{return json({error:"Invalid JSON."},400)}
+  if(url.pathname==="/start"){
+   if(!/^[a-f0-9]{48}$/.test(body.challenge||"")||!/^[a-f0-9]{10}$/.test(body.code||"")||!/^[a-f0-9]{32}$/.test(body.session||""))return json({error:"Invalid challenge."},400);
+   const now=Number(body.now)||Date.now();await this.state.storage.put("challenge:"+body.challenge,{code:body.code,session:body.session,createdAt:now,expiresAt:now+60000});return json({ok:true});
+  }
+  if(url.pathname==="/issue"){
+   const result=await this.state.storage.transaction(async()=>{
+    const key="challenge:"+body.challenge,record=await this.state.storage.get(key),now=Number(body.now)||Date.now();
+    if(!record||record.code!==body.code||record.session!==body.session||record.expiresAt<now)return {error:"Challenge expired. Reload the page."};
+    if(now-record.createdAt<3900)return {error:"Please wait and hold the button."};
+    await this.state.storage.delete(key);const token=randomToken(32);await this.state.storage.put("token:"+token,{code:body.code,session:body.session,expiresAt:now+60000});return {token};
+   });
+   return result.error?json({error:result.error},403):json({token:result.token});
+  }
+  if(url.pathname==="/consume"){
+   const valid=await this.state.storage.transaction(async()=>{
+    const key="token:"+body.token,record=await this.state.storage.get(key),now=Number(body.now)||Date.now();
+    if(!record||record.code!==body.code||record.session!==body.session||record.expiresAt<now)return false;
+    await this.state.storage.delete(key);return true;
+   });return json({valid});
+  }
+  return json({error:"Not found."},404);
+ }
+}
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
