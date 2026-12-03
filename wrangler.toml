@@ -1,19 +1,8 @@
-name = "shortlink-ku-pro"
+name = "shortlink-ku-pro-test"
 main = "src/worker.js"
 compatibility_date = "2026-11-17"
 
-[vars]
-OLD_CF_ACCOUNT_ID = "b968ff7861ca3e817d6fc99423328b8c"
-OLD_CF_NAMESPACE_ID = "4a63da29697c47ce900977d2499489bb"
-
-[[kv_namespaces]]
-binding = "SHORTLINKS"
-id = "597130eb19ec4c1fb128111e1bcd4552"
-
-[[durable_objects.bindings]]
-name = "GATE_TOKENS"
-class_name = "OneTimeGate"
-
-[exports.OneTimeGate]
-type = "durable-object"
-storage = "sqlite"
+# ISOLATED TEST WORKER
+# No production routes, KV namespaces, Durable Objects, or migration secrets.
+# Before testing KV-dependent diagnostics, create a NEW test KV namespace
+# in Cloudflare and bind it to this Worker using the binding name SHORTLINKS.
