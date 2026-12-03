@@ -47,14 +47,16 @@ const MIGRATION_HTML = `<!doctype html>
 <input id="secret" type="password" autocomplete="off" placeholder="MIGRATION_SECRET" style="width:100%;padding:13px;box-sizing:border-box">
 <button id="audit" style="margin-top:12px;padding:13px;width:100%">Periksa kecocokan data lama</button>
 <button id="go" style="margin-top:12px;padding:13px;width:100%">Mulai pemindahan</button>
-<pre id="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+<pre id="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div id="details"></div>
 <script>
-const audit=document.getElementById("audit"),btn=document.getElementById("go"),secret=document.getElementById("secret"),status=document.getElementById("status");
+const audit=document.getElementById("audit"),btn=document.getElementById("go"),secret=document.getElementById("secret"),status=document.getElementById("status"),details=document.getElementById("details");
 async function run(path){const key=secret.value;if(!key){status.textContent="Masukkan secret terlebih dahulu.";return}
-audit.disabled=true;btn.disabled=true;let cursor="",checked=0,matched=0,missing=0,mismatch=0,copied=0,alreadyPresent=0;
+audit.disabled=true;btn.disabled=true;details.replaceChildren();let cursor="",checked=0,matched=0,missing=0,mismatch=0,copied=0,alreadyPresent=0,items=[];
 try{while(true){status.textContent="Sedang memeriksa "+checked+" data...";const r=await fetch(path,{method:"POST",headers:{"Authorization":"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({cursor})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Proses gagal");
-checked+=d.checked||0;matched+=d.matched||0;missing+=d.missing||0;mismatch+=d.mismatch||0;copied+=d.copied||0;alreadyPresent+=d.alreadyPresent||0;
-if(d.done){status.textContent=path==="/__audit"?"Pemeriksaan selesai. Data lama diperiksa: "+checked+". Cocok: "+matched+". Belum ada: "+missing+". Tujuan berbeda: "+mismatch+".":"Selesai. Baru disalin: "+copied+". Sudah ada: "+alreadyPresent+".";break}cursor=d.cursor||"";}}
+checked+=d.checked||0;matched+=d.matched||0;missing+=d.missing||0;mismatch+=d.mismatch||0;copied+=d.copied||0;alreadyPresent+=d.alreadyPresent||0;if(Array.isArray(d.items))items.push(...d.items);
+if(d.done){status.textContent=path==="/__audit"?"Pemeriksaan selesai. Data lama diperiksa: "+checked+". Cocok: "+matched+". Belum ada: "+missing+". Tujuan berbeda: "+mismatch+".":"Selesai. Baru disalin: "+copied+". Sudah ada: "+alreadyPresent+".";break}cursor=d.cursor||"";}
+if(path==="/__audit"&&items.length){const heading=document.createElement("h3");heading.textContent="Data shortlink yang ditemukan";details.append(heading);for(const item of items){const card=document.createElement("div");card.style.cssText="padding:12px;margin:10px 0;border:1px solid #d8deea;border-radius:9px;overflow-wrap:anywhere";const link=document.createElement("a");link.href=location.origin+"/"+encodeURIComponent(item.key);link.target="_blank";link.rel="noopener noreferrer";link.textContent=location.origin+"/"+item.key;link.style.cssText="display:block;font-weight:bold;margin-bottom:8px";const dest=document.createElement("div");dest.textContent="URL tujuan: "+item.destination;card.append(link,dest);details.append(card);}}
+}
 catch(e){status.textContent="Terhenti setelah "+checked+" data. "+e.message+". Coba ulang."}finally{audit.disabled=false;btn.disabled=false;secret.value="";}}
 audit.onclick=()=>run("/__audit");btn.onclick=()=>run("/__migrate");
 </script></body></html>`;
@@ -120,15 +122,15 @@ export default {
    const listRes=await fetch(apiBase+"/keys?"+params.toString(),{headers:{"authorization":"Bearer "+env.OLD_CF_API_TOKEN}});
    if(!listRes.ok)return json({error:"Gagal membaca daftar KV lama (HTTP "+listRes.status+")."},502);
    const listData=await listRes.json();if(!listData.success || !Array.isArray(listData.result))return json({error:"Respons daftar KV lama tidak valid."},502);
-   let matched=0,missing=0,mismatch=0;
+   let matched=0,missing=0,mismatch=0;const items=[];
    for(const item of listData.result){
     const valueRes=await fetch(apiBase+"/values/"+encodeURIComponent(item.name),{headers:{"authorization":"Bearer "+env.OLD_CF_API_TOKEN}});
     if(!valueRes.ok)return json({error:"Gagal membaca nilai KV lama (HTTP "+valueRes.status+")."},502);
     const oldValue=await valueRes.text(),newValue=await env.SHORTLINKS.get(item.name);
-    if(newValue===null)missing++;else if(newValue!==oldValue)mismatch++;else matched++;
+    if(newValue===null)missing++;else if(newValue!==oldValue)mismatch++;else {matched++;items.push({key:item.name,destination:newValue});}
    }
    const nextCursor=listData.result_info && listData.result_info.cursor ? listData.result_info.cursor : null;
-   return json({checked:listData.result.length,matched,missing,mismatch,done:!nextCursor,cursor:nextCursor});
+   return json({checked:listData.result.length,matched,missing,mismatch,items,done:!nextCursor,cursor:nextCursor});
   }
   if(request.method==="POST" && url.pathname==="/__migrate"){
    if(!env.MIGRATION_SECRET || request.headers.get("authorization")!=="Bearer "+env.MIGRATION_SECRET)return json({error:"Tidak diizinkan."},401);
