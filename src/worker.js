@@ -112,7 +112,10 @@ export default {
    if(!env.MIGRATION_SECRET || request.headers.get("authorization")!=="Bearer "+env.MIGRATION_SECRET)return json({error:"Tidak diizinkan."},401);
    if(!env.OLD_CF_API_TOKEN || !env.SHORTLINKS)return json({error:"Secret token lama atau binding KV belum dikonfigurasi."},500);
    let body;try{body=await request.json()}catch{return json({error:"Permintaan tidak valid."},400)}
-   const apiBase="https://api.cloudflare.com/client/v4/accounts/6b32ccf477cae5b538a755799c17f8ac/storage/kv/namespaces/1fdaaf6379404c19b823c82532a633e5";
+   const oldAccountId=env.OLD_CF_ACCOUNT_ID;
+   const oldNamespaceId=env.OLD_CF_NAMESPACE_ID;
+   if(!oldAccountId || !oldNamespaceId)return json({error:"ID akun atau namespace KV sumber belum dikonfigurasi."},500);
+   const apiBase="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(oldAccountId)+"/storage/kv/namespaces/"+encodeURIComponent(oldNamespaceId);
    const params=new URLSearchParams({limit:"20"});if(typeof body.cursor==="string" && body.cursor)params.set("cursor",body.cursor);
    const listRes=await fetch(apiBase+"/keys?"+params.toString(),{headers:{"authorization":"Bearer "+env.OLD_CF_API_TOKEN}});
    if(!listRes.ok)return json({error:"Gagal membaca daftar KV lama (HTTP "+listRes.status+")."},502);
@@ -131,7 +134,10 @@ export default {
    if(!env.MIGRATION_SECRET || request.headers.get("authorization")!=="Bearer "+env.MIGRATION_SECRET)return json({error:"Tidak diizinkan."},401);
    if(!env.OLD_CF_API_TOKEN || !env.SHORTLINKS)return json({error:"Secret token lama atau binding KV belum dikonfigurasi."},500);
    let body;try{body=await request.json()}catch{return json({error:"Permintaan tidak valid."},400)}
-   const apiBase="https://api.cloudflare.com/client/v4/accounts/6b32ccf477cae5b538a755799c17f8ac/storage/kv/namespaces/1fdaaf6379404c19b823c82532a633e5";
+   const oldAccountId=env.OLD_CF_ACCOUNT_ID;
+   const oldNamespaceId=env.OLD_CF_NAMESPACE_ID;
+   if(!oldAccountId || !oldNamespaceId)return json({error:"ID akun atau namespace KV sumber belum dikonfigurasi."},500);
+   const apiBase="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(oldAccountId)+"/storage/kv/namespaces/"+encodeURIComponent(oldNamespaceId);
    const params=new URLSearchParams({limit:"20"});if(typeof body.cursor==="string" && body.cursor)params.set("cursor",body.cursor);
    const listRes=await fetch(apiBase+"/keys?"+params.toString(),{headers:{"authorization":"Bearer "+env.OLD_CF_API_TOKEN}});
    if(!listRes.ok)return json({error:"Gagal membaca daftar KV lama (HTTP "+listRes.status+")."},502);
