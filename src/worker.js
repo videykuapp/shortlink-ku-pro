@@ -73,6 +73,12 @@ function validateUrl(value) {
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json;charset=UTF-8","cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function randomCode(){const bytes=new Uint8Array(7);crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("").slice(0,10);}
 function randomToken(bytes=32){const data=new Uint8Array(bytes);crypto.getRandomValues(data);return Array.from(data,b=>b.toString(16).padStart(2,"0")).join("");}
+function oldKvApiBase(env){
+ const accountId=String(env.OLD_CF_ACCOUNT_ID||"").trim();
+ const namespaceId=String(env.OLD_CF_NAMESPACE_ID||"").trim();
+ if(!/^[a-f0-9]{32}$/i.test(accountId)||!/^[a-f0-9]{32}$/i.test(namespaceId))return null;
+ return "https://api.cloudflare.com/client/v4/accounts/"+accountId+"/storage/kv/namespaces/"+namespaceId;
+}
 
 export class OneTimeGate {
  constructor(state,env){this.state=state;this.env=env;}
@@ -110,9 +116,9 @@ export default {
   }
   if(request.method==="POST" && url.pathname==="/__audit"){
    if(!env.MIGRATION_SECRET || request.headers.get("authorization")!=="Bearer "+env.MIGRATION_SECRET)return json({error:"Tidak diizinkan."},401);
-   if(!env.OLD_CF_API_TOKEN || !env.SHORTLINKS)return json({error:"Secret token lama atau binding KV belum dikonfigurasi."},500);
+   if(!env.OLD_CF_API_TOKEN || !env.SHORTLINKS)return json({error:"Secret OLD_CF_API_TOKEN atau binding SHORTLINKS belum dikonfigurasi."},500);
+   const apiBase=oldKvApiBase(env);if(!apiBase)return json({error:"OLD_CF_ACCOUNT_ID dan OLD_CF_NAMESPACE_ID harus berisi ID Cloudflare 32 karakter heksadesimal."},500);
    let body;try{body=await request.json()}catch{return json({error:"Permintaan tidak valid."},400)}
-   const apiBase="https://api.cloudflare.com/client/v4/accounts/6b32ccf477cae5b538a755799c17f8ac/storage/kv/namespaces/1fdaaf6379404c19b823c82532a633e5";
    const params=new URLSearchParams({limit:"20"});if(typeof body.cursor==="string" && body.cursor)params.set("cursor",body.cursor);
    const listRes=await fetch(apiBase+"/keys?"+params.toString(),{headers:{"authorization":"Bearer "+env.OLD_CF_API_TOKEN}});
    if(!listRes.ok)return json({error:"Gagal membaca daftar KV lama (HTTP "+listRes.status+")."},502);
@@ -129,9 +135,9 @@ export default {
   }
   if(request.method==="POST" && url.pathname==="/__migrate"){
    if(!env.MIGRATION_SECRET || request.headers.get("authorization")!=="Bearer "+env.MIGRATION_SECRET)return json({error:"Tidak diizinkan."},401);
-   if(!env.OLD_CF_API_TOKEN || !env.SHORTLINKS)return json({error:"Secret token lama atau binding KV belum dikonfigurasi."},500);
+   if(!env.OLD_CF_API_TOKEN || !env.SHORTLINKS)return json({error:"Secret OLD_CF_API_TOKEN atau binding SHORTLINKS belum dikonfigurasi."},500);
+   const apiBase=oldKvApiBase(env);if(!apiBase)return json({error:"OLD_CF_ACCOUNT_ID dan OLD_CF_NAMESPACE_ID harus berisi ID Cloudflare 32 karakter heksadesimal."},500);
    let body;try{body=await request.json()}catch{return json({error:"Permintaan tidak valid."},400)}
-   const apiBase="https://api.cloudflare.com/client/v4/accounts/6b32ccf477cae5b538a755799c17f8ac/storage/kv/namespaces/1fdaaf6379404c19b823c82532a633e5";
    const params=new URLSearchParams({limit:"20"});if(typeof body.cursor==="string" && body.cursor)params.set("cursor",body.cursor);
    const listRes=await fetch(apiBase+"/keys?"+params.toString(),{headers:{"authorization":"Bearer "+env.OLD_CF_API_TOKEN}});
    if(!listRes.ok)return json({error:"Gagal membaca daftar KV lama (HTTP "+listRes.status+")."},502);
@@ -142,16 +148,25 @@ export default {
     if(!valueRes.ok)throw new Error("Gagal membaca salah satu data KV (HTTP "+valueRes.status+").");
     return {key:item.name,value:await valueRes.text()};
    }));
+   // Preflight every key before writing anything in this page. This avoids
+   // partially copying a page when a conflicting short code is discovered.
+   const existingValues=await Promise.all(values.map(item=>env.SHORTLINKS.get(item.key)));
+   const conflictIndex=existingValues.findIndex((existing,index)=>existing!==null && existing!==values[index].value);
+   if(conflictIndex!==-1)return json({error:"Konflik kode "+values[conflictIndex].key+": data tujuan di KV baru berbeda. Tidak ada data pada halaman ini yang disalin."},409);
    let copied=0,alreadyPresent=0;
-   for(const item of values){
-    const existing=await env.SHORTLINKS.get(item.key);
-    if(existing!==null){
-     if(existing!==item.value)return json({error:"Ada kode yang sudah terpakai dengan tujuan berbeda. Tidak ada data lama yang ditimpa; hentikan dan periksa konflik."},409);
+   for(let i=0;i<values.length;i++){
+    const item=values[i];
+    if(existingValues[i]!==null){alreadyPresent++;continue;}
+    // Recheck immediately before writing to reduce the chance of overwriting
+    // a code created concurrently after the preflight read.
+    const latest=await env.SHORTLINKS.get(item.key);
+    if(latest!==null){
+     if(latest!==item.value)return json({error:"Konflik kode "+item.key+" terdeteksi saat penyalinan. Hentikan dan periksa data."},409);
      alreadyPresent++;
-    }else{
-     await env.SHORTLINKS.put(item.key,item.value);
-     copied++;
+     continue;
     }
+    await env.SHORTLINKS.put(item.key,item.value);
+    copied++;
    }
    const nextCursor=listData.result_info && listData.result_info.cursor ? listData.result_info.cursor : null;
    return json({copied,alreadyPresent,done:!nextCursor,cursor:nextCursor});
