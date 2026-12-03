@@ -184,15 +184,23 @@ export default {
   }
   // Human continuation uses POST so the destination is not exposed as a crawlable GET link.
   if(request.method==="POST" && url.pathname==="/continue"){
-   let form;
-   try{form=await request.formData()}catch{return new Response("Permintaan tidak valid.",{status:400});}
-   const code=form.get("code");
+   let code;
+   try{
+    if((request.headers.get("content-type")||"").includes("application/json")){
+     const body=await request.json();code=body.code;
+    }else{
+     const form=await request.formData();code=form.get("code");
+    }
+   }catch{return json({error:"Permintaan tidak valid."},400);}
    if(typeof code!=="string" || !/^[a-f0-9]{10}$/.test(code) || !env.SHORTLINKS){
-    return new Response("Shortlink tidak valid.",{status:404,headers:{"cache-control":"no-store"}});
+    return json({error:"Shortlink tidak valid."},404);
    }
    const destination=await env.SHORTLINKS.get(code);
    const safe=destination && validateUrl(destination);
-   if(!safe)return new Response("Shortlink tidak ditemukan.",{status:404,headers:{"cache-control":"no-store"}});
+   if(!safe)return json({error:"Shortlink tidak ditemukan."},404);
+   if((request.headers.get("content-type")||"").includes("application/json")){
+    return json({redirect:safe.href});
+   }
    return new Response(null,{status:303,headers:{"location":safe.href,"cache-control":"no-store","referrer-policy":"no-referrer"}});
   }
   if(request.method==="GET"){
@@ -233,10 +241,10 @@ button:disabled{opacity:.45;cursor:wait}
 <div class="note">Anda akan melanjutkan ke halaman tujuan.</div>
 </main>
 <script>
-(()=>{let left=3;const timer=document.getElementById("timer");const button=document.getElementById("continue");const form=document.getElementById("continue-form");form.addEventListener("submit",()=>{button.disabled=true;button.textContent="MEMBUKA VIDEO...";});const tick=()=>{left--;timer.textContent=String(Math.max(left,0));if(left<=0){button.disabled=false;return;}setTimeout(tick,1000);};setTimeout(tick,1000);})();
+(()=>{let left=3;const timer=document.getElementById("timer");const button=document.getElementById("continue");const form=document.getElementById("continue-form");form.addEventListener("submit",async event=>{event.preventDefault();if(button.disabled)return;button.disabled=true;button.textContent="MEMBUKA VIDEO...";try{const response=await fetch("/continue",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code:form.elements.code.value})});const data=await response.json();if(!response.ok||!data.redirect)throw new Error(data.error||"Pengalihan gagal. Coba muat ulang tautan.");window.location.assign(data.redirect);}catch(error){button.disabled=false;button.textContent="COBA LAGI";timer.textContent=error.message;}});const tick=()=>{left--;timer.textContent=String(Math.max(left,0));if(left<=0){button.disabled=false;return;}setTimeout(tick,1000);};setTimeout(tick,1000);})();
 </script>
 </body></html>`;
-     return new Response(page,{status:200,headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store, max-age=0","x-robots-tag":"noindex, nofollow","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+     return new Response(page,{status:200,headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store, max-age=0","x-robots-tag":"noindex, nofollow","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
     }
    }
   }
