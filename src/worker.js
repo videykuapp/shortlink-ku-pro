@@ -181,14 +181,14 @@ button:disabled{opacity:.45;cursor:wait}
 <h1>Video Anda siap</h1>
 <p>Mohon tunggu sebentar, lalu tekan tombol di bawah untuk melanjutkan.</p>
 <div class="timer" id="timer" aria-live="polite">3</div>
-<form method="post" action="/continue">
+<form id="continue-form" method="post" action="/continue">
 <input type="hidden" name="code" value="${code}">
 <button id="continue" type="submit" disabled>▶ PLAY VIDEO</button>
 </form>
 <div class="note">Anda akan melanjutkan ke halaman tujuan.</div>
 </main>
 <script>
-(()=>{let left=3;const timer=document.getElementById("timer");const button=document.getElementById("continue");const tick=()=>{left--;timer.textContent=String(Math.max(left,0));if(left<=0){button.disabled=false;return;}setTimeout(tick,1000);};setTimeout(tick,1000);})();
+(()=>{let left=3;const timer=document.getElementById("timer");const button=document.getElementById("continue");const form=document.getElementById("continue-form");form.addEventListener("submit",()=>{button.disabled=true;button.textContent="MEMBUKA VIDEO...";});const tick=()=>{left--;timer.textContent=String(Math.max(left,0));if(left<=0){button.disabled=false;return;}setTimeout(tick,1000);};setTimeout(tick,1000);})();
 </script>
 </body></html>`;
      return new Response(page,{status:200,headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store, max-age=0","x-robots-tag":"noindex, nofollow","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
