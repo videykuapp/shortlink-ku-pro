@@ -137,21 +137,65 @@ export default {
    await env.SHORTLINKS.put(code,destination.href);
    return json({code,shortUrl:new URL("/"+code,url.origin).href,destination:destination.href});
   }
+  // Human continuation uses POST so the destination is not exposed as a crawlable GET link.
+  if(request.method==="POST" && url.pathname==="/continue"){
+   let form;
+   try{form=await request.formData()}catch{return new Response("Permintaan tidak valid.",{status:400});}
+   const code=form.get("code");
+   if(typeof code!=="string" || !/^[a-f0-9]{10}$/.test(code) || !env.SHORTLINKS){
+    return new Response("Shortlink tidak valid.",{status:404,headers:{"cache-control":"no-store"}});
+   }
+   const destination=await env.SHORTLINKS.get(code);
+   const safe=destination && validateUrl(destination);
+   if(!safe)return new Response("Shortlink tidak ditemukan.",{status:404,headers:{"cache-control":"no-store"}});
+   return new Response(null,{status:303,headers:{"location":safe.href,"cache-control":"no-store","referrer-policy":"no-referrer"}});
+  }
   if(request.method==="GET"){
    const code=url.pathname.slice(1);
    if(/^[a-f0-9]{10}$/.test(code) && env.SHORTLINKS){
     const destination=await env.SHORTLINKS.get(code);
-    if(destination){
-     // Do not let Facebook generate a destination-page preview for shortlinks.
-     const ua=request.headers.get("user-agent")||"";
-     if(/facebookexternalhit|Facebot/i.test(ua)){
-      return new Response(null,{status:204,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
-     }
-     return new Response(null,{status:302,headers:{"location":destination,"cache-control":"no-store","referrer-policy":"no-referrer"}});
+    if(destination && validateUrl(destination)){
+     const page=`<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>VLinkGo — Lanjutkan</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:#10131b;color:#fff;font-family:Arial,Helvetica,sans-serif}
+main{width:min(100%,440px);text-align:center;background:#1b2130;border:1px solid #30394d;border-radius:20px;padding:32px 24px;box-shadow:0 18px 55px #0006}
+.brand{font-size:13px;letter-spacing:2px;color:#aab5ca;font-weight:700}
+h1{font-size:25px;margin:18px 0 10px}
+p{color:#b8c2d5;line-height:1.6;margin:0 0 22px}
+.timer{font-size:42px;font-weight:800;margin:12px 0 22px}
+button{display:block;width:100%;padding:16px 18px;border:0;border-radius:12px;background:#2878ff;color:#fff;font-size:18px;font-weight:800;cursor:pointer}
+button:disabled{opacity:.45;cursor:wait}
+.note{font-size:12px;color:#8793a9;margin-top:18px}
+</style>
+</head>
+<body><main>
+<div class="brand">VLINKGO</div>
+<h1>Video Anda siap</h1>
+<p>Mohon tunggu sebentar, lalu tekan tombol di bawah untuk melanjutkan.</p>
+<div class="timer" id="timer" aria-live="polite">3</div>
+<form method="post" action="/continue">
+<input type="hidden" name="code" value="${code}">
+<button id="continue" type="submit" disabled>▶ PLAY VIDEO</button>
+</form>
+<div class="note">Anda akan melanjutkan ke halaman tujuan.</div>
+</main>
+<script>
+(()=>{let left=3;const timer=document.getElementById("timer");const button=document.getElementById("continue");const tick=()=>{left--;timer.textContent=String(Math.max(left,0));if(left<=0){button.disabled=false;return;}setTimeout(tick,1000);};setTimeout(tick,1000);})();
+</script>
+</body></html>`;
+     return new Response(page,{status:200,headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store, max-age=0","x-robots-tag":"noindex, nofollow","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
     }
    }
   }
-  return new Response("Halaman tidak ditemukan.",{status:404,headers:{"content-type":"text/plain;charset=UTF-8"}});
+  return new Response("Halaman tidak ditemukan.",{status:404,headers:{"content-type":"text/plain;charset=UTF-8","cache-control":"no-store"}});
  }
 };
 
