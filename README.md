@@ -28,6 +28,22 @@ Namespace ID sudah dipasang pada `wrangler.toml`. Pastikan namespace tersebut te
 6. Pastikan deployment memakai `wrangler.toml` dan binding KV bernama `SHORTLINKS`.
 7. Deploy, lalu uji halaman utama, pembuatan tautan, dan redirect.
 
+## Migrasi KV lama (opsional)
+
+Untuk menggunakan endpoint audit/pemindahan KV lama, konfigurasi binding dan variabel berikut pada environment Worker yang sama:
+
+- `SHORTLINKS`: KV namespace tujuan.
+- `OLD_CF_API_TOKEN`: Cloudflare API token dengan izin membaca KV namespace lama.
+- `OLD_CF_ACCOUNT_ID`: Account ID Cloudflare lama (32 karakter heksadesimal).
+- `OLD_CF_NAMESPACE_ID`: Namespace ID KV lama (32 karakter heksadesimal).
+- `MIGRATION_SECRET`: secret acak yang kuat untuk mengotorisasi endpoint migrasi.
+
+Account ID dan Namespace ID dibaca dari konfigurasi runtime, bukan ditulis di source code. Endpoint `/__audit` hanya membaca data. Endpoint `/__migrate` menyalin data ke `SHORTLINKS`, tidak menghapus data sumber, dan menolak konflik nilai yang berbeda. Jalankan audit terlebih dahulu dan simpan cadangan sebelum migrasi.
+
+Migrasi diproses per halaman KV (maksimal 20 key per permintaan). Pemeriksaan konflik dilakukan sebelum penyalinan halaman dimulai. Namun, jika terjadi kegagalan layanan saat penulisan berlangsung, sebagian key pada halaman itu mungkin sudah tersalin. Data sumber tidak dihapus; jalankan ulang migrasi setelah penyebab kegagalan ditangani. Key yang sudah memiliki nilai identik akan dilewati, sedangkan nilai tujuan yang berbeda akan memicu konflik dan tidak ditimpa. Pemeriksaan ulang sebelum setiap penulisan mengurangi risiko tabrakan, tetapi bukan transaksi atomik/compare-and-set.
+
+Jangan menempelkan nilai secret atau API token ke chat, issue, commit, atau tangkapan layar publik.
+
 ## Catatan keamanan dan penggunaan
 - URL tujuan selalu ditampilkan di antarmuka; layanan ini tidak dirancang untuk menyamarkan tujuan tautan.
 - Jangan gunakan untuk spam, phishing, malware, atau menghindari pemeriksaan keamanan platform.
