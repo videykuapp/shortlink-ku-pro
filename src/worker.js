@@ -164,6 +164,21 @@ export default {
    const nextCursor=listData.result_info && listData.result_info.cursor ? listData.result_info.cursor : null;
    return json({copied,alreadyPresent,done:!nextCursor,cursor:nextCursor});
   }
+  // Temporary diagnostics: isolated branch only; do not merge without review.
+  if(request.method==="GET" && url.pathname==="/__diag/play"){
+   const page = `<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VLinkGo Play Diagnostic</title><body style="font:16px Arial;max-width:520px;margin:32px auto;padding:18px"><h2>VLinkGo — pemeriksaan PLAY</h2><p>Masukkan kode shortlink yang bermasalah. Pemeriksaan tidak menampilkan URL tujuan.</p><input id="code" value="4650cdad8d" maxlength="10" style="width:100%;padding:12px;box-sizing:border-box"><button id="check" style="width:100%;padding:14px;margin-top:10px">1. Periksa data KV</button><pre id="out" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><form method="post" action="/continue"><input id="formcode" type="hidden" name="code" value="4650cdad8d"><button style="width:100%;padding:14px;margin-top:10px">2. Uji PLAY asli (akan membuka tujuan jika berhasil)</button></form><script>const code=document.getElementById('code'),out=document.getElementById('out');document.getElementById('check').onclick=async()=>{const v=code.value.trim();document.getElementById('formcode').value=v;out.textContent='Mengirim pemeriksaan...';try{const r=await fetch('/__diag/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:v})});const d=await r.json();out.textContent='HTTP '+r.status+'\\n'+JSON.stringify(d,null,2)}catch(e){out.textContent='Gagal mengirim: '+e.message}};</script></body></html>`;
+   return new Response(page,{headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+  }
+  if(request.method==="POST" && url.pathname==="/__diag/check"){
+   let body;try{body=await request.json()}catch{return json({stage:"invalid_json"},400)}
+   const code=body.code;
+   if(typeof code!=="string" || !/^[a-f0-9]{10}$/.test(code))return json({stage:"invalid_code_format"},400);
+   if(!env.SHORTLINKS)return json({stage:"kv_binding_missing"},500);
+   const destination=await env.SHORTLINKS.get(code);
+   if(!destination)return json({stage:"kv_key_not_found",kv_binding:"present",code_format:"valid"},404);
+   const safe=validateUrl(destination);
+   return json({stage:safe?"ready_for_303":"destination_rejected",kv_binding:"present",code_format:"valid",kv_key_found:true,destination_valid:!!safe,expected_continue_status:safe?303:null});
+  }
   if(request.method==="GET" && url.pathname==="/") return new Response(HTML,{headers:{"content-type":"text/html;charset=UTF-8","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
   if(request.method==="POST" && url.pathname==="/api/shorten"){
    let body;try{body=await request.json()}catch{return json({error:"Format permintaan tidak valid."},400)}
@@ -177,16 +192,19 @@ export default {
   }
   // Human continuation uses POST so the destination is not exposed as a crawlable GET link.
   if(request.method==="POST" && url.pathname==="/continue"){
+   console.log("VLINKGO_PLAY_DIAG",JSON.stringify({stage:"continue_post_received",method:request.method,path:url.pathname,contentType:request.headers.get("content-type")}));
    let form;
-   try{form=await request.formData()}catch{return new Response("Permintaan tidak valid.",{status:400});}
+   try{form=await request.formData()}catch{console.log("VLINKGO_PLAY_DIAG",JSON.stringify({stage:"form_parse_failed"}));return new Response("Permintaan tidak valid.",{status:400,headers:{"x-vlinkgo-play-diagnostic":"form-parse-failed"}});}
    const code=form.get("code");
    if(typeof code!=="string" || !/^[a-f0-9]{10}$/.test(code) || !env.SHORTLINKS){
-    return new Response("Shortlink tidak valid.",{status:404,headers:{"cache-control":"no-store"}});
+    console.log("VLINKGO_PLAY_DIAG",JSON.stringify({stage:"invalid_code_or_missing_kv"}));
+    return new Response("Shortlink tidak valid.",{status:404,headers:{"cache-control":"no-store","x-vlinkgo-play-diagnostic":"invalid-code-or-kv"}});
    }
    const destination=await env.SHORTLINKS.get(code);
    const safe=destination && validateUrl(destination);
-   if(!safe)return new Response("Shortlink tidak ditemukan.",{status:404,headers:{"cache-control":"no-store"}});
-   return new Response(null,{status:303,headers:{"location":safe.href,"cache-control":"no-store","referrer-policy":"no-referrer"}});
+   if(!safe){console.log("VLINKGO_PLAY_DIAG",JSON.stringify({stage:"kv_missing_or_destination_invalid",kvKeyFound:!!destination}));return new Response("Shortlink tidak ditemukan.",{status:404,headers:{"cache-control":"no-store","x-vlinkgo-play-diagnostic":"kv-missing-or-destination-invalid"}});}
+   console.log("VLINKGO_PLAY_DIAG",JSON.stringify({stage:"redirect_303_returned",kvKeyFound:true,destinationValid:true}));
+   return new Response(null,{status:303,headers:{"location":safe.href,"cache-control":"no-store","referrer-policy":"no-referrer","x-vlinkgo-play-diagnostic":"redirect-303"}});
   }
   if(request.method==="GET"){
    const code=url.pathname.slice(1);
