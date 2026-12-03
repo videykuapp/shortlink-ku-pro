@@ -2,6 +2,10 @@ name = "shortlink-ku-pro"
 main = "src/worker.js"
 compatibility_date = "2026-11-17"
 
+[vars]
+OLD_CF_ACCOUNT_ID = "b968ff7861ca3e817d6fc99423328b8c"
+OLD_CF_NAMESPACE_ID = "4a63da29697c47ce900977d2499489bb"
+
 [[kv_namespaces]]
 binding = "SHORTLINKS"
 id = "597130eb19ec4c1fb128111e1bcd4552"
