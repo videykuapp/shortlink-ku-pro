@@ -157,7 +157,7 @@ export default {
      if(existing!==item.value)return json({error:"Ada kode yang sudah terpakai dengan tujuan berbeda. Tidak ada data lama yang ditimpa; hentikan dan periksa konflik."},409);
      alreadyPresent++;
     }else{
-     await env.SHORTLINKS.put(item.key,item.value);
+     await env.SHORTLINKS.put(item.key,item.value,{expirationTtl:2592000});
      copied++;
     }
    }
@@ -172,7 +172,7 @@ export default {
    if(!env.SHORTLINKS)return json({error:"Penyimpanan belum dikonfigurasi. Hubungkan KV namespace SHORTLINKS."},500);
    let code;for(let i=0;i<5;i++){code=randomCode();if(!(await env.SHORTLINKS.get(code)))break;code=null}
    if(!code)return json({error:"Gagal membuat kode. Coba lagi."},503);
-   await env.SHORTLINKS.put(code,destination.href);
+   await env.SHORTLINKS.put(code,destination.href,{expirationTtl:2592000});
    return json({code,shortUrl:new URL("/"+code,url.origin).href,destination:destination.href});
   }
   // Human continuation uses POST so the destination is not exposed as a crawlable GET link.
