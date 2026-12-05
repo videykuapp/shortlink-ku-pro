@@ -185,8 +185,13 @@ export default {
    }
    const destination=await env.SHORTLINKS.get(code);
    const safe=destination && validateUrl(destination);
-   if(!safe)return new Response("Shortlink tidak ditemukan.",{status:404,headers:{"cache-control":"no-store"}});
-   return new Response(null,{status:303,headers:{"location":safe.href,"cache-control":"no-store","referrer-policy":"no-referrer"}});
+   if(!safe)return new Response("DIAGNOSTIK VLINKGO\nPOST /continue diterima: YA\nKode: valid\nKV: tidak ditemukan atau URL tidak valid.",{status:404,headers:{"content-type":"text/plain;charset=UTF-8","cache-control":"no-store","x-vlinkgo-stage":"kv-missing"}});
+   if(url.searchParams.get("diag")==="1"){
+    const href=safe.href.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"%3C").replace(/>/g,"%3E");
+    const report='<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diagnostik VLinkGo</title><body style="font:16px Arial;max-width:560px;margin:40px auto;padding:20px;line-height:1.6"><h2>Diagnostik VLinkGo</h2><p>POST /continue diterima: <b>YA</b></p><p>Kode shortlink: <b>valid</b></p><p>Data KV: <b>ditemukan</b></p><p>URL tujuan: <a href="'+href+'">Buka halaman tujuan</a></p><p>Kesimpulan: permintaan tombol berhasil sampai ke Worker dan data tujuan berhasil dibaca. Pengalihan otomatis ditahan sementara untuk pemeriksaan.</p></body></html>';
+    return new Response(report,{status:200,headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store","x-vlinkgo-stage":"post-kv-valid"}});
+   }
+   return new Response(null,{status:303,headers:{"location":safe.href,"cache-control":"no-store","referrer-policy":"no-referrer","x-vlinkgo-stage":"redirect-303"}});
   }
   if(request.method==="GET"){
    const code=url.pathname.slice(1);
@@ -219,7 +224,7 @@ button:disabled{opacity:.45;cursor:wait}
 <h1>Video Anda siap</h1>
 <p>Mohon tunggu sebentar, lalu tekan tombol di bawah untuk melanjutkan.</p>
 <div class="timer" id="timer" aria-live="polite">3</div>
-<form id="continue-form" method="post" action="/continue">
+<form id="continue-form" method="post" action="/continue?diag=1">
 <input type="hidden" name="code" value="${code}">
 <button id="continue" type="submit" disabled>▶ PLAY VIDEO</button>
 </form>
