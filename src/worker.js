@@ -47,9 +47,13 @@ const MIGRATION_HTML = `<!doctype html>
 <input id="secret" type="password" autocomplete="off" placeholder="MIGRATION_SECRET" style="width:100%;padding:13px;box-sizing:border-box">
 <button id="audit" style="margin-top:12px;padding:13px;width:100%">Periksa kecocokan data lama</button>
 <button id="go" style="margin-top:12px;padding:13px;width:100%">Mulai pemindahan</button>
+<button id="expire" style="margin-top:12px;padding:13px;width:100%">Terapkan kedaluwarsa 30 hari ke link lama</button>
 <pre id="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div id="details"></div>
 <script>
 const audit=document.getElementById("audit"),btn=document.getElementById("go"),secret=document.getElementById("secret"),status=document.getElementById("status"),details=document.getElementById("details");
+const expire=document.getElementById("expire");
+async function expireOld(){const key=secret.value;if(!key){status.textContent="Masukkan MIGRATION_SECRET terlebih dahulu.";return}audit.disabled=true;btn.disabled=true;expire.disabled=true;let cursor="",updated=0,skipped=0,checked=0;try{while(true){status.textContent="Menerapkan TTL 30 hari: "+checked+" link diperiksa, "+updated+" diperbarui...";const r=await fetch("/__expire-existing",{method:"POST",headers:{"Authorization":"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({cursor})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Proses gagal");checked+=d.checked||0;updated+=d.updated||0;skipped+=d.skipped||0;if(d.done){status.textContent="Selesai. Link lama diperiksa: "+checked+". TTL 30 hari diterapkan: "+updated+". Data yang tidak ditemukan saat proses: "+skipped+".";break}cursor=d.cursor||"";}}catch(e){status.textContent="Terhenti setelah "+checked+" link. "+e.message+". Buka lagi halaman ini dan ulangi; proses aman dijalankan ulang."}finally{audit.disabled=false;btn.disabled=false;expire.disabled=false;secret.value=""}}
+expire.onclick=expireOld;
 async function run(path){const key=secret.value;if(!key){status.textContent="Masukkan secret terlebih dahulu.";return}
 audit.disabled=true;btn.disabled=true;details.replaceChildren();let cursor="",checked=0,matched=0,missing=0,mismatch=0,copied=0,alreadyPresent=0,items=[];
 try{while(true){status.textContent="Sedang memeriksa "+checked+" data...";const r=await fetch(path,{method:"POST",headers:{"Authorization":"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({cursor})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Proses gagal");
@@ -109,6 +113,21 @@ export default {
   const url=new URL(request.url);
   if(request.method==="GET" && url.pathname==="/__migrate-ui"){
    return new Response(MIGRATION_HTML,{headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store","referrer-policy":"no-referrer","content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
+  }
+  if(request.method==="POST" && url.pathname==="/__expire-existing"){
+   if(!env.MIGRATION_SECRET || request.headers.get("authorization")!=="Bearer "+env.MIGRATION_SECRET)return json({error:"Tidak diizinkan."},401);
+   if(!env.SHORTLINKS)return json({error:"Binding KV SHORTLINKS belum dikonfigurasi."},500);
+   let body;try{body=await request.json()}catch{return json({error:"Permintaan tidak valid."},400)}
+   const options={limit:20};if(typeof body.cursor==="string" && body.cursor)options.cursor=body.cursor;
+   const listed=await env.SHORTLINKS.list(options);
+   if(!Array.isArray(listed.keys))return json({error:"Daftar KV tidak valid."},502);
+   let updated=0,skipped=0;
+   for(const item of listed.keys){
+    const value=await env.SHORTLINKS.get(item.name);
+    if(value===null){skipped++;continue;}
+    await env.SHORTLINKS.put(item.name,value,{expirationTtl:2592000});updated++;
+   }
+   return json({checked:listed.keys.length,updated,skipped,done:listed.list_complete===true,cursor:listed.list_complete===true?null:(listed.cursor||null)});
   }
   if(request.method==="POST" && url.pathname==="/__audit"){
    if(!env.MIGRATION_SECRET || request.headers.get("authorization")!=="Bearer "+env.MIGRATION_SECRET)return json({error:"Tidak diizinkan."},401);
