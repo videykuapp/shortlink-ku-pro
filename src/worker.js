@@ -226,7 +226,7 @@ button:disabled{opacity:.45;cursor:wait}
 <div class="note">Anda akan melanjutkan ke halaman tujuan.</div>
 </main>
 <script>
-(()=>{let left=3;const timer=document.getElementById("timer");const button=document.getElementById("continue");const form=document.getElementById("continue-form");form.addEventListener("submit",()=>{button.disabled=true;button.textContent="MEMBUKA VIDEO...";});const tick=()=>{left--;timer.textContent=String(Math.max(left,0));if(left<=0){button.disabled=false;return;}setTimeout(tick,1000);};setTimeout(tick,1000);})();
+(()=>{let left=3;const timer=document.getElementById("timer");const button=document.getElementById("continue");const form=document.getElementById("continue-form");const tick=()=>{left--;timer.textContent=String(Math.max(left,0));if(left<=0){button.disabled=false;return;}setTimeout(tick,1000);};setTimeout(tick,1000);})();
 </script>
 </body></html>`;
      return new Response(page,{status:200,headers:{"content-type":"text/html;charset=UTF-8","cache-control":"no-store, max-age=0","x-robots-tag":"noindex, nofollow","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
